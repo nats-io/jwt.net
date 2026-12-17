@@ -60,6 +60,7 @@ public record NatsExport
     /// Gets or sets the response threshold property.
     /// </summary>
     [JsonPropertyName("response_threshold")]
+    [JsonConverter(typeof(NatsJsJsonNanosecondsConverter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public TimeSpan ResponseThreshold { get; set; }
 
