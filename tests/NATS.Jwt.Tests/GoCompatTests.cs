@@ -1,6 +1,7 @@
 // Copyright (c) The NATS Authors.
 // Licensed under the Apache License, Version 2.0.
 
+using System;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -479,6 +480,29 @@ public class GoCompatTests(ITestOutputHelper output)
 
         Assert.True(result["ok"].GetValue<bool>(), result["error"]?.GetValue<string>() ?? "unknown error");
         Assert.Equal("DotNetAccount", result["name"].GetValue<string>());
+        Assert.Equal(apk, result["subject"].GetValue<string>());
+
+        await SendDone(go);
+    }
+
+    [Fact]
+    public async Task Go_decodes_DotNet_encoded_AccountClaims_with_export_response_threshold()
+    {
+        await using var go = await GoProcess.RunCodeAsync(GoCode, output.WriteLine, GoModules);
+
+        var okp = KeyPair.CreatePair(PrefixByte.Operator);
+        var akp = KeyPair.CreatePair(PrefixByte.Account);
+        var apk = akp.GetPublicKey();
+
+        var ac = NatsJwt.NewAccountClaims(apk);
+        ac.Name = "DotNetAccount";
+        ac.Account.Exports = [new NatsExport { Name = "svc", Subject = "svc.>", Type = NatsExportType.Service, ResponseThreshold = TimeSpan.FromMinutes(5) }];
+
+        var jwt = NatsJwt.EncodeAccountClaims(ac, okp);
+
+        var result = await Send(go, new { type = GoDecodeAccount, jwt });
+
+        Assert.True(result["ok"].GetValue<bool>(), result["error"]?.GetValue<string>() ?? "unknown error");
         Assert.Equal(apk, result["subject"].GetValue<string>());
 
         await SendDone(go);
