@@ -115,4 +115,25 @@ public class NatsServiceLatencyTests
 
         Assert.Contains("\"results\"", json);
     }
+
+    [Theory]
+    [InlineData("{\"sampling\":\"headers\",\"results\":\"r\"}", 0)]
+    [InlineData("{\"sampling\":\"Headers\",\"results\":\"r\"}", 0)]
+    [InlineData("{\"sampling\":0,\"results\":\"r\"}", 0)]
+    [InlineData("{\"sampling\":25,\"results\":\"r\"}", 25)]
+    [InlineData("{\"results\":\"r\"}", 0)]
+    public void Sampling_reads_a_percentage_or_headers(string json, int expected)
+    {
+        // The Go library writes a sampling rate of 0 as the string "headers".
+        var latency = JsonSerializer.Deserialize<NatsServiceLatency>(json);
+        Assert.Equal(expected, latency.Sampling);
+    }
+
+    [Theory]
+    [InlineData("{\"sampling\":\"all\"}")]
+    [InlineData("{\"sampling\":true}")]
+    public void Sampling_refuses_other_values(string json)
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<NatsServiceLatency>(json));
+    }
 }
