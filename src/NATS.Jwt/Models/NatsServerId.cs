@@ -32,6 +32,14 @@ public record NatsServerId
     public string Id { get; set; }
 
     /// <summary>
+    /// Gets or sets the full encoded post-quantum public key of the server. Not set for an
+    /// Ed25519 server, whose ID is the public key.
+    /// </summary>
+    [JsonPropertyName("public_key")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string PublicKey { get; set; }
+
+    /// <summary>
     /// Gets or sets the version of the server.
     /// </summary>
     [JsonPropertyName("version")]

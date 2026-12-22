@@ -12,6 +12,14 @@ namespace NATS.Jwt.Models;
 public record NatsOperator : NatsGenericFields
 {
     /// <summary>
+    /// Gets or sets the full encoded post-quantum public key for the subject. Not set for an
+    /// Ed25519 operator, whose subject is the public key.
+    /// </summary>
+    [JsonPropertyName("public_key")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string PublicKey { get; set; }
+
+    /// <summary>
     /// Gets or sets a list of other operator NKeys that can be used to sign on behalf of the main
     /// operator identity.
     /// </summary>

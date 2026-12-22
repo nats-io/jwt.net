@@ -93,6 +93,14 @@ public record NatsUser : NatsGenericFields
     public List<string> AllowedConnectionTypes { get; set; }
 
     /// <summary>
+    /// Gets or sets the full encoded post-quantum public key for the subject. Not set for an
+    /// Ed25519 user, whose subject is the public key.
+    /// </summary>
+    [JsonPropertyName("public_key")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string PublicKey { get; set; }
+
+    /// <summary>
     /// Gets or sets the issuer account of the NATS user.
     /// </summary>
     [JsonPropertyName("issuer_account")]

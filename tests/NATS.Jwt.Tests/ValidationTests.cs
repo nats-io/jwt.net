@@ -64,7 +64,22 @@ public class ValidationTests(ITestOutputHelper output)
         var part3 = EncodingUtils.ToBase64UrlEncoded([1, 2, 3]);
         var token = $"{part1}.{part2}.{part3}";
         var exception = Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeClaims<NatsAuthorizationRequestClaims>(token));
-        Assert.Equal("Unsupported claim type non-existent", exception.Message);
+
+        // A type with no claims of its own is generic claims, as in the Go library.
+        Assert.Equal("Claim type mismatch: requested NATS.Jwt.Models.NatsAuthorizationRequestClaims but found NATS.Jwt.Models.NatsGenericClaims (for non-existent) in JWT", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("cluster")]
+    [InlineData("server")]
+    public void Invalid_jwt_cluster_and_server_claim_types(string type)
+    {
+        var part1 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519-nkey"}"""));
+        var part2 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes($$$"""{"nats":{"version":2,"type":"{{{type}}}"}}"""));
+        var part3 = EncodingUtils.ToBase64UrlEncoded([1, 2, 3]);
+        var token = $"{part1}.{part2}.{part3}";
+        var exception = Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeClaims<NatsGenericClaims>(token));
+        Assert.Equal("Unsupported claim type " + type, exception.Message);
     }
 
     [Fact]
@@ -83,7 +98,8 @@ public class ValidationTests(ITestOutputHelper output)
     public void Verify_version_1()
     {
         var kp = KeyPair.CreatePair(PrefixByte.Server);
-        var part1 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519-nkey"}"""));
+        // The legacy header on a version 1 payload: signed over the payload alone.
+        var part1 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519"}"""));
         var part2 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes($$$"""{"iss":"{{{kp.GetPublicKey()}}}","nats":{"version":1,"type":"authorization_request"}}"""));
         var sig = new byte[64];
         kp.Sign(Encoding.ASCII.GetBytes(part2), sig);
@@ -93,13 +109,40 @@ public class ValidationTests(ITestOutputHelper output)
         output.WriteLine($"claims:{claims}");
         Assert.Equal(kp.GetPublicKey(), claims.Issuer);
         Assert.Equal(1, claims.AuthorizationRequest.Version);
+
+        // The current header names a version 2 token, so a version 1 payload under it is refused.
+        var current = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519-nkey"}"""));
+        var exception = Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeClaims<NatsAuthorizationRequestClaims>($"{current}.{part2}.{part3}"));
+        Assert.Equal("Invalid JWT: version 1 JWT cannot use ed25519-nkey algorithm", exception.Message);
+    }
+
+    [Fact]
+    public void Verify_generic_claims_without_a_version()
+    {
+        // Generic claims may carry no "nats" at all. Under the current header they are signed
+        // over header and payload, like every version 2 token.
+        var kp = KeyPair.CreatePair(PrefixByte.Account);
+        var part1 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519-nkey"}"""));
+        foreach (var payload in new[]
+                 {
+                     $$$"""{"iss":"{{{kp.GetPublicKey()}}}","sub":"x"}""",
+                     $$$"""{"iss":"{{{kp.GetPublicKey()}}}","sub":"x","nats":{"a":1}}""",
+                     $$$"""{"iss":"{{{kp.GetPublicKey()}}}","sub":"x","nats":{"type":"custom","version":2}}""",
+                 })
+        {
+            var part2 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes(payload));
+            var sig = new byte[64];
+            kp.Sign(Encoding.ASCII.GetBytes($"{part1}.{part2}"), sig);
+            var claims = NatsJwt.DecodeClaims<NatsGenericClaims>($"{part1}.{part2}.{EncodingUtils.ToBase64UrlEncoded(sig)}");
+            Assert.Equal(kp.GetPublicKey(), claims.Issuer);
+        }
     }
 
     [Fact]
     public void Verify_version_1_from_type()
     {
         var kp = KeyPair.CreatePair(PrefixByte.Server);
-        var part1 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519-nkey"}"""));
+        var part1 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes("""{"typ":"JWT","alg":"ed25519"}"""));
         var part2 = EncodingUtils.ToBase64UrlEncoded(Encoding.ASCII.GetBytes($$$"""{"type":"authorization_request","iss":"{{{kp.GetPublicKey()}}}","nats":{}}"""));
         var sig = new byte[64];
         kp.Sign(Encoding.ASCII.GetBytes(part2), sig);
@@ -111,8 +154,9 @@ public class ValidationTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("""{"type":"","iss":"@@PublicKey@@","X":{}}""", "Failed to get nats element")]
-    [InlineData("""{"type":"","iss":"@@PublicKey@@","nats":{"X":2}}""", "Failed to get nats.version element")]
+    [InlineData("""{"type":"","iss":"@@PublicKey@@","X":{}}""", "Claim type mismatch: requested NATS.Jwt.Models.NatsAuthorizationRequestClaims but found NATS.Jwt.Models.NatsGenericClaims (for generic) in JWT")]
+    [InlineData("""{"type":"","iss":"@@PublicKey@@","nats":{"X":2}}""", "Claim type mismatch: requested NATS.Jwt.Models.NatsAuthorizationRequestClaims but found NATS.Jwt.Models.NatsGenericClaims (for generic) in JWT")]
+    [InlineData("""{"type":"","iss":"@@PublicKey@@","nats":"X"}""", "Failed to get nats element")]
     [InlineData("""{"type":"","iss":"@@PublicKey@@","nats":{"version":2.2}}""", "Failed to get nats.version as integer")]
     [InlineData("""{"type":"","iss":"@@PublicKey@@","nats":{"version":2, "X":"X"}}""", "Claim type mismatch: requested NATS.Jwt.Models.NatsAuthorizationRequestClaims but found NATS.Jwt.Models.NatsGenericClaims (for generic) in JWT")]
     [InlineData("""{"type":"","iss":"@@PublicKey@@","nats":{"version":2, "type":""}}""", "Claim type mismatch: requested NATS.Jwt.Models.NatsAuthorizationRequestClaims but found NATS.Jwt.Models.NatsGenericClaims (for generic) in JWT")]

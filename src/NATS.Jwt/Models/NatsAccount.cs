@@ -13,6 +13,15 @@ namespace NATS.Jwt.Models;
 public record NatsAccount : NatsGenericFields
 {
     /// <summary>
+    /// Gets or sets the full encoded post-quantum public key that signs for the account itself.
+    /// Not set for an Ed25519 account, whose subject is the public key. After the account key is
+    /// changed, the ID of this key differs from the subject, which stays the account identifier.
+    /// </summary>
+    [JsonPropertyName("public_key")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string PublicKey { get; set; }
+
+    /// <summary>
     /// Gets or sets the list of NATS imports for the account.
     /// </summary>
     /// <value>
@@ -52,6 +61,14 @@ public record NatsAccount : NatsGenericFields
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     [JsonConverter(typeof(NatsAccountSigningKeyConverter))]
     public List<NatsAccountSigningKey> SigningKeys { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether only the signing keys may sign for the account,
+    /// and not the account key itself.
+    /// </summary>
+    [JsonPropertyName("strict_signing_key_usage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StrictSigningKeyUsage { get; set; }
 
     /// <summary>
     /// Gets or sets the dictionary of revocations for the account.

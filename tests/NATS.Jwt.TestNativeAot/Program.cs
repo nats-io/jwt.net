@@ -47,4 +47,30 @@ Assert.Equal(userJwt1, userJwt, "userJwt");
 const string userSeed1 = "SUAOT7W25IDZJYUCOMTNXZORZZCQM6HNYMCPYRAIP7JXAMWJT72IURZHBY";
 Assert.Equal(userSeed1, ukp.GetSeed(), "userSeed");
 
+// Post-quantum keys need ML-DSA from the platform, which not every CI image has.
+if (PlatformMLDsa.Instance.IsSupported)
+{
+    using var pqOperator = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.MLDsa44);
+    using var pqAccount = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.MLDsa65);
+    using var pqUser = KeyPair.CreatePair(PrefixByte.User, NKeysAlgorithm.MLDsa87);
+
+    var pqOperatorClaims = NatsJwt.DecodeOperatorClaims(NatsJwt.EncodeOperatorClaims(NatsJwt.NewOperatorClaims(pqOperator.GetPublicKey()), pqOperator));
+    Assert.Equal(pqOperator.GetId(), pqOperatorClaims.Issuer, "pqOperatorIssuer");
+    Assert.Equal(pqOperator.GetPublicKey(), pqOperatorClaims.Operator.PublicKey, "pqOperatorPublicKey");
+
+    var pqAccountJwt = NatsJwt.EncodeAccountClaims(NatsJwt.NewAccountClaims(pqAccount.GetPublicKey()), pqOperator);
+    var pqAccountClaims = NatsJwt.DecodeAccountClaims(pqAccountJwt, new NatsJwtDecodeOptions { KeyResolver = pqOperatorClaims.ResolveKey });
+    Assert.Equal(pqAccount.GetId(), pqAccountClaims.Subject, "pqAccountSubject");
+
+    var pqUserJwt = NatsJwt.EncodeUserClaims(NatsJwt.NewUserClaims(pqUser.GetPublicKey()), pqAccount);
+    var pqUserClaims = NatsJwt.DecodeUserClaims(pqUserJwt, new NatsJwtDecodeOptions { KeyResolver = pqAccountClaims.ResolveKey, AllowedAlgorithms = [NatsJwt.AlgorithmMLDsa65] });
+    Assert.Equal(pqUser.GetId(), pqUserClaims.Subject, "pqUserSubject");
+    Assert.Equal(pqUser.GetPublicKey(), pqUserClaims.User.PublicKey, "pqUserPublicKey");
+    Console.WriteLine("ML-DSA: checked");
+}
+else
+{
+    Console.WriteLine("ML-DSA: not available on this platform");
+}
+
 Console.WriteLine("PASS");

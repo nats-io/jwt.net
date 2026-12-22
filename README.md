@@ -107,6 +107,42 @@ await using var nats = new NatsConnection(opts);
 await nats.PingAsync();
 ```
 
+## Post-quantum keys
+
+ML-DSA key pairs from `NATS.NKeys` sign JWTs the same way Ed25519 key pairs do. The token
+header names the algorithm (`ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`), and the issuer and
+subject are key IDs, a hash of the public key. The full public key of the subject is
+carried in the claims.
+
+```csharp
+var okp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.MLDsa44);
+var oc = NatsJwt.NewOperatorClaims(okp.GetPublicKey());
+var operatorJwt = NatsJwt.EncodeOperatorClaims(oc, okp);
+
+var akp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.MLDsa44);
+var ac = NatsJwt.NewAccountClaims(akp.GetPublicKey());
+var accountJwt = NatsJwt.EncodeAccountClaims(ac, okp);
+```
+
+An ID does not contain the key, so a token only verifies on its own when it carries its
+issuer's key: an operator that signed its own claims, or an account signed by its own key.
+Any other token needs the issuer's public key, given directly or through a resolver:
+
+```csharp
+var operatorClaims = NatsJwt.DecodeOperatorClaims(operatorJwt);
+var accountClaims = NatsJwt.DecodeAccountClaims(accountJwt, new NatsJwtDecodeOptions
+{
+    KeyResolver = operatorClaims.ResolveKey,
+});
+```
+
+`NatsJwtDecodeOptions.AllowedAlgorithms` limits which algorithms a token may be signed
+with. An Ed25519 key cannot sign for a post-quantum subject.
+
+ML-DSA comes from the platform: .NET 10 on Windows 11 or Windows Server 2025, or on Linux
+with OpenSSL 3.5 or later. Elsewhere, pass an `IMLDsaProvider` implementation to
+`KeyPair.CreatePair` and set `NatsJwtDecodeOptions.MLDsaProvider`.
+
 ## About
 
 A [JWT](https://jwt.io/) generator that uses [NKeys](https://github.com/nats-io/nkeys.net)
