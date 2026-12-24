@@ -268,6 +268,62 @@ public class PqJwtTests
         Assert.Contains("Algorithm not allowed", Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeOperatorClaims(jwt, Only())).Message);
     }
 
+    // A post-quantum key ID that is one byte short is not a valid ID, but its header still says
+    // post-quantum. A token from an Ed25519 issuer that names one is refused like any other
+    // post-quantum key under a classical issuer, as the Go library refuses it.
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public void Classical_issuer_cannot_name_a_short_post_quantum_id(string provider)
+    {
+        var options = new NKeysOptions { MLDsaProvider = PqVectorTests.Provider(provider) };
+        using var op = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
+        using var otherOp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
+        using var account = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
+        using var otherAccount = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
+        using var user = KeyPair.CreatePair(PrefixByte.User, NKeysAlgorithm.Ed25519);
+        using var pqOp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.MLDsa44, options);
+        using var pqAccount = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.MLDsa44, options);
+        using var pqUser = KeyPair.CreatePair(PrefixByte.User, NKeysAlgorithm.MLDsa44, options);
+
+        var shortUser = OneByteShort(pqUser.GetId());
+        var shortAccount = OneByteShort(pqAccount.GetId());
+        var shortOp = OneByteShort(pqOp.GetId());
+        Assert.False(KeyPair.IsValidId(PrefixByte.User, shortUser.AsSpan()));
+        Assert.False(KeyPair.TryGetKeyInfo(shortUser.AsSpan(), out _, out _));
+        Assert.True(KeyPair.TryGetKeyHeader(shortUser.AsSpan(), out var role, out var algorithm));
+        Assert.Equal(PrefixByte.User, role);
+        Assert.Equal(NKeysAlgorithm.MLDsa44, algorithm);
+
+        // A user whose subject is the short ID, issued by an Ed25519 account.
+        var userJwt = NatsJwt.EncodeUserClaims(NatsJwt.NewUserClaims(user.GetPublicKey()), account);
+        Assert.NotNull(NatsJwt.DecodeUserClaims(Resign(userJwt, account, user.GetPublicKey(), user.GetPublicKey())));
+        var e = Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeUserClaims(Resign(userJwt, account, user.GetPublicKey(), shortUser)));
+        Assert.Contains("classical issuer cannot sign post-quantum user", e.Message);
+
+        // An account with the short ID among its signing keys, issued by an Ed25519 operator.
+        var ac = NatsJwt.NewAccountClaims(account.GetPublicKey());
+        ac.Account.SigningKeys = [otherAccount.GetPublicKey()];
+        var accountJwt = NatsJwt.EncodeAccountClaims(ac, op);
+        Assert.NotNull(NatsJwt.DecodeAccountClaims(Resign(accountJwt, op, otherAccount.GetPublicKey(), otherAccount.GetPublicKey())));
+        e = Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeAccountClaims(Resign(accountJwt, op, otherAccount.GetPublicKey(), shortAccount)));
+        Assert.Contains("post-quantum signing keys", e.Message);
+
+        // A self-signed Ed25519 operator with the short ID among its signing keys.
+        var oc = NatsJwt.NewOperatorClaims(op.GetPublicKey());
+        oc.Operator.SigningKeys = [otherOp.GetPublicKey()];
+        var operatorJwt = NatsJwt.EncodeOperatorClaims(oc, op);
+        Assert.NotNull(NatsJwt.DecodeOperatorClaims(Resign(operatorJwt, op, otherOp.GetPublicKey(), otherOp.GetPublicKey())));
+        e = Assert.Throws<NatsJwtException>(() => NatsJwt.DecodeOperatorClaims(Resign(operatorJwt, op, otherOp.GetPublicKey(), shortOp)));
+        Assert.Contains("post-quantum signing keys", e.Message);
+
+        // The same three are refused when the claims are encoded.
+        Assert.Throws<NatsJwtException>(() => NatsJwt.EncodeUserClaims(NatsJwt.NewUserClaims(shortUser), account));
+        ac.Account.SigningKeys = [shortAccount];
+        Assert.Throws<NatsJwtException>(() => NatsJwt.EncodeAccountClaims(ac, op));
+        oc.Operator.SigningKeys = [shortOp];
+        Assert.Throws<NatsJwtException>(() => NatsJwt.EncodeOperatorClaims(oc, op));
+    }
+
     [Fact]
     public void Ed25519_tokens_are_unchanged()
     {
@@ -297,6 +353,40 @@ public class PqJwtTests
         NKeysAlgorithm.MLDsa87 => NatsJwt.AlgorithmMLDsa87,
         _ => NatsJwt.AlgorithmNkey,
     };
+
+    // The same ID with the last byte of its digest removed and the CRC16 computed again.
+    private static string OneByteShort(string id)
+    {
+        var raw = new byte[Base32.GetDataLength(id.AsSpan())];
+        var length = Base32.FromBase32(id.AsSpan(), raw);
+        var cut = new byte[length - 1];
+        Array.Copy(raw, cut, length - 3);
+
+        var crc = 0;
+        for (var i = 0; i < length - 3; i++)
+        {
+            crc ^= cut[i] << 8;
+            for (var bit = 0; bit < 8; bit++)
+                crc = (crc & 0x8000) != 0 ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+        }
+
+        cut[length - 3] = (byte)crc;
+        cut[length - 2] = (byte)(crc >> 8);
+        var chars = new char[Base32.GetEncodedLength(cut)];
+        return new string(chars, 0, Base32.ToBase32(cut, chars));
+    }
+
+    // The token with one string of its claims replaced, signed again by the Ed25519 issuer.
+    private static string Resign(string jwt, KeyPair issuer, string from, string to)
+    {
+        var parts = jwt.Split('.');
+        var claims = System.Text.Encoding.UTF8.GetString(EncodingUtils.FromBase64UrlEncoded(parts[1]));
+        Assert.Contains(from, claims);
+        var body = parts[0] + "." + EncodingUtils.ToBase64UrlEncoded(System.Text.Encoding.UTF8.GetBytes(claims.Replace(from, to)));
+        var signature = new byte[64];
+        issuer.Sign(System.Text.Encoding.ASCII.GetBytes(body), signature);
+        return body + "." + EncodingUtils.ToBase64UrlEncoded(signature);
+    }
 
     private static string Header(string jwt)
     {

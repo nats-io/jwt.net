@@ -18,10 +18,14 @@ internal static class NKeyStrings
     public static bool IsPostQuantum(NKeysAlgorithm algorithm) =>
         algorithm is NKeysAlgorithm.MLDsa44 or NKeysAlgorithm.MLDsa65 or NKeysAlgorithm.MLDsa87 or NKeysAlgorithm.XWingMLDsa44;
 
-    /// <summary>The algorithm of a public key or ID, or null when the text is neither.</summary>
+    /// <summary>
+    /// The algorithm the header of a public key or ID names, or null when the text has no such header.
+    /// The payload length is not checked, as in Go nkeys Algorithm: a post-quantum key or ID of the
+    /// wrong length is still post-quantum for the rules on what a classical issuer may sign.
+    /// </summary>
     public static NKeysAlgorithm? Algorithm(string? key)
     {
-        if (!string.IsNullOrEmpty(key) && KeyPair.TryGetKeyInfo(key.AsSpan(), out _, out var algorithm))
+        if (!string.IsNullOrEmpty(key) && KeyPair.TryGetKeyHeader(key.AsSpan(), out _, out var algorithm))
         {
             return algorithm;
         }
