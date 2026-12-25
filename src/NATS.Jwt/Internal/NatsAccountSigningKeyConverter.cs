@@ -14,6 +14,9 @@ namespace NATS.Jwt.Internal
     /// </summary>
     internal class NatsAccountSigningKeyConverter : JsonConverter<List<NatsAccountSigningKey>>
     {
+        /// <summary>The one kind of scoped signing key.</summary>
+        internal const string UserScope = "user_scope";
+
         /// <summary>
         /// Converts a JSON representation of SigningKeys to their correct type.
         /// </summary>
@@ -52,7 +55,17 @@ namespace NATS.Jwt.Internal
                 }
                 else if (reader.TokenType == JsonTokenType.StartObject)
                 {
-                    NatsAccountScopedSigningKey? scopedSigningKey = JsonSerializer.Deserialize(ref reader, JsonContext.Default.NatsAccountScopedSigningKey);
+                    // A scope of another kind, or of none, is refused, as in the Go library.
+                    var element = JsonElement.ParseValue(ref reader);
+                    if (element.ValueKind != JsonValueKind.Object
+                        || !element.TryGetProperty("kind", out var kind)
+                        || kind.ValueKind != JsonValueKind.String
+                        || kind.GetString() != UserScope)
+                    {
+                        throw new JsonException("unknown signing key scope");
+                    }
+
+                    NatsAccountScopedSigningKey? scopedSigningKey = element.Deserialize(JsonContext.Default.NatsAccountScopedSigningKey);
                     if (scopedSigningKey != null)
                     {
                         results.Add(scopedSigningKey);

@@ -197,12 +197,10 @@ internal static class ClaimIdentity
                 error ??= OperatorSigningKeysIssue(o);
                 break;
             case NatsAccountClaims a:
-                if (IsBound(a.Subject, a.Account.PublicKey, signer))
-                {
-                    error = AccountPublicKeyIssue(a.Subject, a.Account.PublicKey);
-                }
-
-                error ??= AlgorithmBindingIssue(a, signer) ?? AccountSigningKeysIssue(a);
+                // The subject is checked for every account, as on decode and as in Go.
+                error = AccountPublicKeyIssue(a.Subject, a.Account.PublicKey)
+                        ?? AlgorithmBindingIssue(a, signer)
+                        ?? AccountSigningKeysIssue(a);
                 break;
             case NatsUserClaims u:
                 if (IsBound(u.Subject, u.User.PublicKey, signer))
@@ -568,17 +566,16 @@ internal static class ClaimIdentity
 
     private static string? AccountSigningKeysIssue(NatsAccountClaims claims)
     {
+        if (SigningKeyListIssue(claims) is { } listIssue)
+        {
+            return listIssue;
+        }
+
         var principalId = PrincipalId(claims);
         var hasPostQuantumPrincipal = HasPostQuantumPrincipal(claims);
-        HashSet<string>? postQuantumKeys = null;
         foreach (var key in SigningKeys(claims))
         {
             var keyIsPostQuantum = NKeyStrings.IsPostQuantum(key);
-            if (keyIsPostQuantum && !(postQuantumKeys ??= new HashSet<string>(StringComparer.Ordinal)).Add(key))
-            {
-                return $"duplicate signing key \"{key}\"";
-            }
-
             if ((hasPostQuantumPrincipal || keyIsPostQuantum)
                 && principalId.Length != 0
                 && (key == principalId || NKeyStrings.Matches(key, principalId)))
@@ -590,6 +587,47 @@ internal static class ClaimIdentity
             {
                 return $"\"{key}\" is not a valid account public signing key";
             }
+        }
+
+        return null;
+    }
+
+    // The list as Go reads it into a map: a post-quantum key is listed once, a classical key is
+    // not listed both plain and scoped, and a scope is of a known kind.
+    private static string? SigningKeyListIssue(NatsAccountClaims claims)
+    {
+        if (claims.Account.SigningKeys == null)
+        {
+            return null;
+        }
+
+        Dictionary<string, bool>? scopedByKey = null;
+        foreach (var signingKey in claims.Account.SigningKeys)
+        {
+            if (signingKey == null)
+            {
+                continue;
+            }
+
+            var isScoped = signingKey is NatsAccountScopedSigningKey;
+            if (signingKey is NatsAccountScopedSigningKey { Kind: not NatsAccountSigningKeyConverter.UserScope } scoped)
+            {
+                return $"unknown signing key scope \"{scoped.Kind}\"";
+            }
+
+            var key = SigningKey(signingKey);
+            if (string.IsNullOrEmpty(key))
+            {
+                continue;
+            }
+
+            scopedByKey ??= new Dictionary<string, bool>(StringComparer.Ordinal);
+            if (scopedByKey.TryGetValue(key, out var wasScoped) && (wasScoped != isScoped || NKeyStrings.IsPostQuantum(key)))
+            {
+                return $"duplicate signing key \"{key}\"";
+            }
+
+            scopedByKey[key] = isScoped;
         }
 
         return null;

@@ -22,10 +22,18 @@ internal static class NKeyStrings
     /// The algorithm the header of a public key or ID names, or null when the text has no such header.
     /// The payload length is not checked, as in Go nkeys Algorithm: a post-quantum key or ID of the
     /// wrong length is still post-quantum for the rules on what a classical issuer may sign.
+    /// A seed names its algorithm too, as in Go, so that a seed put where a key belongs is held
+    /// to the same rules.
     /// </summary>
     public static NKeysAlgorithm? Algorithm(string? key)
     {
-        if (!string.IsNullOrEmpty(key) && KeyPair.TryGetKeyHeader(key.AsSpan(), out _, out var algorithm))
+        if (string.IsNullOrEmpty(key))
+        {
+            return null;
+        }
+
+        if (KeyPair.TryGetKeyHeader(key.AsSpan(), out _, out var algorithm)
+            || KeyPair.TryGetSeedInfo(key.AsSpan(), out _, out algorithm))
         {
             return algorithm;
         }

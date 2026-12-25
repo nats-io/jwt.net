@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -642,10 +643,17 @@ public static class NatsJwt
         {
             throw;
         }
-        catch (PlatformNotSupportedException)
+        catch (KeyResolverFailure failure)
         {
-            // No ML-DSA on this platform: the token was not checked, which is not the same as invalid.
+            // The caller's resolver failed: that is its exception to see, not an invalid token.
+            failure.Rethrow();
             throw;
+        }
+        catch (PlatformNotSupportedException ex)
+        {
+            // No ML-DSA on this platform, so the token was not checked. It is refused with the
+            // exception the decode methods document, and the cause is kept inside.
+            throw new NatsJwtException("JWT cannot be verified: " + ex.Message, ex);
         }
         catch (Exception ex)
         {
@@ -726,14 +734,24 @@ public static class NatsJwt
     // The key from the options when they give one, else the key the token carries for its own issuer.
     private static string IssuerPublicKey(JwtClaimsData claims, NKeysAlgorithm algorithm, NatsJwtDecodeOptions? options)
     {
-        if (!string.IsNullOrEmpty(options?.IssuerPublicKey))
+        // An empty key is a key that was asked for and not found, not the absence of one.
+        if (options?.IssuerPublicKey is { } given)
         {
-            return options!.IssuerPublicKey!;
+            return given.Length != 0 ? given : throw new NatsJwtException("Invalid JWT: issuer public key required");
         }
 
         if (options?.KeyResolver != null)
         {
-            var resolved = options.KeyResolver(claims.Issuer);
+            string? resolved;
+            try
+            {
+                resolved = options.KeyResolver(claims.Issuer);
+            }
+            catch (Exception ex)
+            {
+                throw new KeyResolverFailure(ex);
+            }
+
             if (string.IsNullOrEmpty(resolved))
             {
                 throw new NatsJwtException("Invalid JWT: unknown issuer: issuer public key required");
@@ -864,5 +882,13 @@ public static class NatsJwt
         }
 
         return (natsType!, version);
+    }
+
+    // Carries an exception thrown by NatsJwtDecodeOptions.KeyResolver out of the decode unchanged.
+    private sealed class KeyResolverFailure(Exception cause) : Exception
+    {
+        private readonly ExceptionDispatchInfo _cause = ExceptionDispatchInfo.Capture(cause);
+
+        public void Rethrow() => _cause.Throw();
     }
 }
