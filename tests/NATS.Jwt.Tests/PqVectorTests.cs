@@ -13,7 +13,7 @@ using Xunit;
 
 namespace NATS.Jwt.Tests;
 
-// Post-quantum JWTs against testvectors/jwt_pq_vectors.json from Go jwt v2.9.1.
+// Post-quantum JWTs against testvectors/jwt_pq_vectors.json from Go jwt v2.10.0-0.
 public class PqVectorTests
 {
     private static readonly JsonElement Root = Load();

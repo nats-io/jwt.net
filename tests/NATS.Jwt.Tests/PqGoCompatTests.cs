@@ -19,8 +19,8 @@ public class PqGoCompatTests(ITestOutputHelper output)
 {
     private static readonly string[] GoModules =
     [
-        "github.com/nats-io/jwt/v2@db9dfbd",
-        "github.com/nats-io/nkeys@86dd2f2",
+        "github.com/nats-io/jwt/v2@v2.10.0-0",
+        "github.com/nats-io/nkeys@v1.0.0-0",
     ];
 
     // lang=go
