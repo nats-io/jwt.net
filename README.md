@@ -109,6 +109,8 @@ await nats.PingAsync();
 
 ## Post-quantum keys
 
+Post-quantum tokens are a preview. The API can change before 1.1.0.
+
 ML-DSA key pairs from `NATS.NKeys` sign JWTs the same way Ed25519 key pairs do. The token
 header names the algorithm (`ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`), and the issuer and
 subject are key IDs, a hash of the public key. The full public key of the subject is
