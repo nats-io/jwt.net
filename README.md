@@ -28,7 +28,7 @@ dotnet add package NATS.Jwt
 
 ```csharp
 // create an operator key pair (private key)
-var okp = KeyPair.CreatePair(PrefixByte.Operator);
+var okp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
 var opk = okp.GetPublicKey();
 
 // create an operator claim using the public key for the identifier
@@ -36,7 +36,7 @@ var oc = NatsJwt.NewOperatorClaims(opk);
 oc.Name = "Example Operator";
 
 // add an operator signing key to sign accounts
-var oskp = KeyPair.CreatePair(PrefixByte.Operator);
+var oskp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
 var ospk = oskp.GetPublicKey();
 
 // add the signing key to the operator - this makes any account
@@ -47,14 +47,14 @@ oc.Operator.SigningKeys = [ospk];
 var operatorJwt = NatsJwt.Encode(oc, okp);
 
 // create an account keypair
-var akp = KeyPair.CreatePair(PrefixByte.Account);
+var akp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
 var apk = akp.GetPublicKey();
 
 // create the claim for the account using the public key of the account
 var ac = NatsJwt.NewAccountClaims(apk);
 ac.Name = "Example Account";
 
-var askp = KeyPair.CreatePair(PrefixByte.Account);
+var askp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
 var aspk = askp.GetPublicKey();
 
 // add the signing key (public) to the account
@@ -66,7 +66,7 @@ var accountJwt = NatsJwt.Encode(ac, oskp);
 // because they will be signed by the account. The server will
 // look up the account get a list of keys the account has and
 // verify that the user was issued by one of those keys
-var ukp = KeyPair.CreatePair(PrefixByte.User);
+var ukp = KeyPair.CreatePair(PrefixByte.User, NKeysAlgorithm.Ed25519);
 var upk = ukp.GetPublicKey();
 var uc = NatsJwt.NewUserClaims(upk);
 
