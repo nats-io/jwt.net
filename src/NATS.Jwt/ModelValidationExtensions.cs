@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using NATS.Jwt.Internal;
 using NATS.Jwt.Models;
 using NATS.NKeys;
 
@@ -52,8 +53,7 @@ public static class ModelValidationExtensions
             throw new NatsJwtException($"Invalid JWT header: not supported type {header.Type}");
         }
 
-        if (!string.Equals("ed25519", header.Algorithm, StringComparison.InvariantCultureIgnoreCase)
-            && !string.Equals(NatsJwt.AlgorithmNkey, header.Algorithm, StringComparison.InvariantCultureIgnoreCase))
+        if (!JwtAlgorithms.TryLookup(header.Algorithm, out _, out _, out _))
         {
             throw new NatsJwtException($"Invalid JWT header: unexpected {header.Algorithm} algorithm");
         }

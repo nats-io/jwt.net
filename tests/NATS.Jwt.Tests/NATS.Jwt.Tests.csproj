@@ -11,6 +11,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
         <PackageReference Include="JsonDiffPatch.Net" Version="2.5.0" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />
         <PackageReference Include="NATS.Client.Core" Version="2.7.3" />
@@ -28,6 +29,10 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\NATS.Jwt\NATS.Jwt.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Update="jwt_pq_vectors.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
 </Project>

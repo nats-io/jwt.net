@@ -28,7 +28,7 @@ dotnet add package NATS.Jwt
 
 ```csharp
 // create an operator key pair (private key)
-var okp = KeyPair.CreatePair(PrefixByte.Operator);
+var okp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
 var opk = okp.GetPublicKey();
 
 // create an operator claim using the public key for the identifier
@@ -36,7 +36,7 @@ var oc = NatsJwt.NewOperatorClaims(opk);
 oc.Name = "Example Operator";
 
 // add an operator signing key to sign accounts
-var oskp = KeyPair.CreatePair(PrefixByte.Operator);
+var oskp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
 var ospk = oskp.GetPublicKey();
 
 // add the signing key to the operator - this makes any account
@@ -47,14 +47,14 @@ oc.Operator.SigningKeys = [ospk];
 var operatorJwt = NatsJwt.Encode(oc, okp);
 
 // create an account keypair
-var akp = KeyPair.CreatePair(PrefixByte.Account);
+var akp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
 var apk = akp.GetPublicKey();
 
 // create the claim for the account using the public key of the account
 var ac = NatsJwt.NewAccountClaims(apk);
 ac.Name = "Example Account";
 
-var askp = KeyPair.CreatePair(PrefixByte.Account);
+var askp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
 var aspk = askp.GetPublicKey();
 
 // add the signing key (public) to the account
@@ -66,7 +66,7 @@ var accountJwt = NatsJwt.Encode(ac, oskp);
 // because they will be signed by the account. The server will
 // look up the account get a list of keys the account has and
 // verify that the user was issued by one of those keys
-var ukp = KeyPair.CreatePair(PrefixByte.User);
+var ukp = KeyPair.CreatePair(PrefixByte.User, NKeysAlgorithm.Ed25519);
 var upk = ukp.GetPublicKey();
 var uc = NatsJwt.NewUserClaims(upk);
 
@@ -106,6 +106,44 @@ var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts };
 await using var nats = new NatsConnection(opts);
 await nats.PingAsync();
 ```
+
+## Post-quantum keys
+
+Post-quantum tokens are a preview. The API can change before 1.1.0.
+
+ML-DSA key pairs from `NATS.NKeys` sign JWTs the same way Ed25519 key pairs do. The token
+header names the algorithm (`ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`), and the issuer and
+subject are key IDs, a hash of the public key. The full public key of the subject is
+carried in the claims.
+
+```csharp
+var okp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.MLDsa44);
+var oc = NatsJwt.NewOperatorClaims(okp.GetPublicKey());
+var operatorJwt = NatsJwt.EncodeOperatorClaims(oc, okp);
+
+var akp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.MLDsa44);
+var ac = NatsJwt.NewAccountClaims(akp.GetPublicKey());
+var accountJwt = NatsJwt.EncodeAccountClaims(ac, okp);
+```
+
+An ID does not contain the key, so a token only verifies on its own when it carries its
+issuer's key: an operator that signed its own claims, or an account signed by its own key.
+Any other token needs the issuer's public key, given directly or through a resolver:
+
+```csharp
+var operatorClaims = NatsJwt.DecodeOperatorClaims(operatorJwt);
+var accountClaims = NatsJwt.DecodeAccountClaims(accountJwt, new NatsJwtDecodeOptions
+{
+    KeyResolver = operatorClaims.ResolveKey,
+});
+```
+
+`NatsJwtDecodeOptions.AllowedAlgorithms` limits which algorithms a token may be signed
+with. An Ed25519 key cannot sign for a post-quantum subject.
+
+ML-DSA comes from the platform: .NET 10 on Windows 11 or Windows Server 2025, or on Linux
+with OpenSSL 3.5 or later. Elsewhere, pass an `IMLDsaProvider` implementation to
+`KeyPair.CreatePair` and set `NatsJwtDecodeOptions.MLDsaProvider`.
 
 ## About
 

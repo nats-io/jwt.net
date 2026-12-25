@@ -10,6 +10,10 @@ namespace NATS.Jwt.Tests;
 
 public class ConnectTests
 {
+    // The client's default of two seconds is not enough on a busy CI machine: the connect is
+    // given up while the server is still answering, and the test fails on a closed socket.
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
+
     private readonly ITestOutputHelper _output;
 
     public ConnectTests(ITestOutputHelper output) => _output = output;
@@ -40,7 +44,7 @@ public class ConnectTests
         // Connect as user
         {
             var authOpts = new NatsAuthOpts { Jwt = userJwt, Seed = userSeed };
-            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts };
+            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts, ConnectTimeout = ConnectTimeout };
             await using var nats = new NatsConnection(opts);
             await nats.PingAsync();
         }
@@ -49,7 +53,7 @@ public class ConnectTests
         var exception = await Assert.ThrowsAsync<NatsException>(async () =>
         {
             var authOpts = new NatsAuthOpts { Jwt = userJwt };
-            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts };
+            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts, ConnectTimeout = ConnectTimeout };
             await using var nats = new NatsConnection(opts);
             await nats.PingAsync();
         });
@@ -153,7 +157,7 @@ public class ConnectTests
         // Connect as user
         {
             var authOpts = new NatsAuthOpts { Jwt = userJwt, Seed = userSeed };
-            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts };
+            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts, ConnectTimeout = ConnectTimeout };
             await using var nats = new NatsConnection(opts);
             await nats.PingAsync();
         }
@@ -162,7 +166,7 @@ public class ConnectTests
         var exception = await Assert.ThrowsAsync<NatsException>(async () =>
         {
             var authOpts = new NatsAuthOpts { Jwt = userJwt };
-            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts };
+            var opts = new NatsOpts { Url = server.Url, AuthOpts = authOpts, ConnectTimeout = ConnectTimeout };
             await using var nats = new NatsConnection(opts);
             await nats.PingAsync();
         });

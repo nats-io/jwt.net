@@ -43,5 +43,31 @@ namespace NATS.Jwt
 
             return Convert.FromBase64String(base64);
         }
+
+        /// <summary>
+        /// Decodes unpadded base64url and refuses any other spelling of the same bytes: padding,
+        /// whitespace, the standard alphabet, or non-zero unused trailing bits.
+        /// </summary>
+        /// <param name="encodedString">The base64url text.</param>
+        /// <returns>The decoded bytes.</returns>
+        internal static byte[] FromBase64UrlStrict(string encodedString)
+        {
+            byte[] bytes;
+            try
+            {
+                bytes = FromBase64UrlEncoded(encodedString);
+            }
+            catch (FormatException ex)
+            {
+                throw new NatsJwtException("Invalid JWT: illegal base64url data", ex);
+            }
+
+            if (ToBase64UrlEncoded(bytes) != encodedString)
+            {
+                throw new NatsJwtException("Invalid JWT: non-canonical base64url encoding");
+            }
+
+            return bytes;
+        }
     }
 }

@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 
 using System.Text.Json.Serialization;
+using NATS.Jwt.Internal;
 
 namespace NATS.Jwt.Models;
 
@@ -11,9 +12,11 @@ namespace NATS.Jwt.Models;
 public record NatsServiceLatency
 {
     /// <summary>
-    /// Gets or sets the sampling property for a NATS service latency.
+    /// Gets or sets the sampling property for a NATS service latency: a percentage from 1 to
+    /// 100, or 0 to sample by header, which is read from JSON as the string "headers" too.
     /// </summary>
     [JsonPropertyName("sampling")]
+    [JsonConverter(typeof(NatsSamplingRateConverter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Sampling { get; set; }
 

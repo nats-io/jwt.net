@@ -421,3 +421,33 @@ static NATS.Jwt.EncodingUtils.ToBase64UrlEncoded(byte[]! bytes) -> string!
 override NATS.Jwt.Models.NatsAccountSigningKey.ToString() -> string!
 static NATS.Jwt.Models.NatsAccountSigningKey.implicit operator NATS.Jwt.Models.NatsAccountSigningKey!(string! value) -> NATS.Jwt.Models.NatsAccountSigningKey!
 static NATS.Jwt.Models.NatsAccountSigningKey.implicit operator string!(NATS.Jwt.Models.NatsAccountSigningKey! sk) -> string!
+const NATS.Jwt.NatsJwt.AlgorithmMLDsa44 = "ML-DSA-44" -> string!
+const NATS.Jwt.NatsJwt.AlgorithmMLDsa65 = "ML-DSA-65" -> string!
+const NATS.Jwt.NatsJwt.AlgorithmMLDsa87 = "ML-DSA-87" -> string!
+NATS.Jwt.Models.NatsAccount.PublicKey.get -> string!
+NATS.Jwt.Models.NatsAccount.PublicKey.set -> void
+NATS.Jwt.Models.NatsOperator.PublicKey.get -> string!
+NATS.Jwt.Models.NatsOperator.PublicKey.set -> void
+NATS.Jwt.Models.NatsServerId.PublicKey.get -> string!
+NATS.Jwt.Models.NatsServerId.PublicKey.set -> void
+NATS.Jwt.Models.NatsUser.PublicKey.get -> string!
+NATS.Jwt.Models.NatsUser.PublicKey.set -> void
+NATS.Jwt.Models.NatsAccount.StrictSigningKeyUsage.get -> bool
+NATS.Jwt.Models.NatsAccount.StrictSigningKeyUsage.set -> void
+NATS.Jwt.Models.NatsAccountClaims.ResolveKey(string! issuerId) -> string?
+NATS.Jwt.Models.NatsOperatorClaims.ResolveKey(string! issuerId) -> string?
+NATS.Jwt.NatsJwtDecodeOptions
+NATS.Jwt.NatsJwtDecodeOptions.NatsJwtDecodeOptions() -> void
+NATS.Jwt.NatsJwtDecodeOptions.AllowedAlgorithms.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+NATS.Jwt.NatsJwtDecodeOptions.AllowedAlgorithms.set -> void
+NATS.Jwt.NatsJwtDecodeOptions.IssuerPublicKey.get -> string?
+NATS.Jwt.NatsJwtDecodeOptions.IssuerPublicKey.set -> void
+NATS.Jwt.NatsJwtDecodeOptions.KeyResolver.get -> System.Func<string!, string?>?
+NATS.Jwt.NatsJwtDecodeOptions.KeyResolver.set -> void
+NATS.Jwt.NatsJwtDecodeOptions.MLDsaProvider.get -> NATS.NKeys.IMLDsaProvider?
+NATS.Jwt.NatsJwtDecodeOptions.MLDsaProvider.set -> void
+static NATS.Jwt.NatsJwt.DecodeClaims<T>(string! jwt, NATS.Jwt.NatsJwtDecodeOptions! options) -> T!
+static NATS.Jwt.NatsJwt.DecodeAccountClaims(string! jwt, NATS.Jwt.NatsJwtDecodeOptions! options) -> NATS.Jwt.Models.NatsAccountClaims!
+static NATS.Jwt.NatsJwt.DecodeActivationClaims(string! jwt, NATS.Jwt.NatsJwtDecodeOptions! options) -> NATS.Jwt.Models.NatsActivationClaims!
+static NATS.Jwt.NatsJwt.DecodeOperatorClaims(string! jwt, NATS.Jwt.NatsJwtDecodeOptions! options) -> NATS.Jwt.Models.NatsOperatorClaims!
+static NATS.Jwt.NatsJwt.DecodeUserClaims(string! jwt, NATS.Jwt.NatsJwtDecodeOptions! options) -> NATS.Jwt.Models.NatsUserClaims!

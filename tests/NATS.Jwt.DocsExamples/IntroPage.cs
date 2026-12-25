@@ -13,32 +13,32 @@ public class IntroPage
         {
             #region nats-jwt
 
-            var okp = KeyPair.CreatePair(PrefixByte.Operator);
+            var okp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
             var opk = okp.GetPublicKey();
 
             var oc = NatsJwt.NewOperatorClaims(opk);
             oc.Name = "Example Operator";
 
-            var oskp = KeyPair.CreatePair(PrefixByte.Operator);
+            var oskp = KeyPair.CreatePair(PrefixByte.Operator, NKeysAlgorithm.Ed25519);
             var ospk = oskp.GetPublicKey();
 
             oc.Operator.SigningKeys = [ospk];
 
             var operatorJwt = NatsJwt.EncodeOperatorClaims(oc, okp);
 
-            var akp = KeyPair.CreatePair(PrefixByte.Account);
+            var akp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
             var apk = akp.GetPublicKey();
 
             var ac = NatsJwt.NewAccountClaims(apk);
             ac.Name = "Example Account";
 
-            var askp = KeyPair.CreatePair(PrefixByte.Account);
+            var askp = KeyPair.CreatePair(PrefixByte.Account, NKeysAlgorithm.Ed25519);
             var aspk = askp.GetPublicKey();
 
             ac.Account.SigningKeys = [aspk];
             var accountJwt = NatsJwt.EncodeAccountClaims(ac, oskp);
 
-            var ukp = KeyPair.CreatePair(PrefixByte.User);
+            var ukp = KeyPair.CreatePair(PrefixByte.User, NKeysAlgorithm.Ed25519);
             var upk = ukp.GetPublicKey();
             var uc = NatsJwt.NewUserClaims(upk);
 
